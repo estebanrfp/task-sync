@@ -36,6 +36,7 @@
         --primary: #0f172a;
         --primary-hover: #1e293b;
         --ok: #15803d;
+        --warn: #b45309;
         --danger: #b91c1c;
         --danger-bg: #fef2f2;
         --danger-border: #fecaca;
@@ -171,7 +172,7 @@
         cursor: pointer;
         border-radius: 4px;
         white-space: nowrap;
-        transition: color 150ms ease, background-color 150ms ease;
+        transition: color 150ms ease;
       }
 
       .btn-text-inline:hover {
@@ -214,7 +215,7 @@
       }
 
       .btn:disabled {
-        opacity: 0.55;
+        opacity: 0.5;
         cursor: not-allowed;
       }
 
@@ -302,7 +303,6 @@
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: var(--radius);
-        margin-bottom: 18px;
         transition: border-color 150ms ease;
       }
 
@@ -328,6 +328,20 @@
 
       .composer-input::placeholder {
         color: var(--text-subtle);
+      }
+
+      /* Ephemeral typing indicator (reserves height so list never shifts) */
+      .typing-line {
+        min-height: 20px;
+        margin: 6px 4px 10px;
+        font-size: 12.5px;
+        color: var(--text-muted);
+        opacity: 0;
+        transition: opacity 160ms ease;
+      }
+
+      .typing-line.visible {
+        opacity: 1;
       }
 
       /* Toolbar */
@@ -426,7 +440,7 @@
       .todo-item {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         padding: 8px 10px 8px 8px;
         border-bottom: 1px solid var(--border);
         transition: background-color 140ms ease;
@@ -439,6 +453,12 @@
 
       .todo-item:hover {
         background: #fafbfc;
+      }
+
+      .todo-item.editing {
+        flex-wrap: wrap;
+        align-items: center;
+        padding: 10px 12px;
       }
 
       @keyframes item-enter {
@@ -545,8 +565,8 @@
         appearance: none;
         border: none;
         background: transparent;
-        width: 34px;
-        height: 34px;
+        width: 32px;
+        height: 32px;
         padding: 0;
         border-radius: 6px;
         color: var(--text-muted);
@@ -557,19 +577,24 @@
         transition: background-color 140ms ease, color 140ms ease;
       }
 
-      .icon-btn:hover {
+      .icon-btn:hover:not(:disabled) {
         background: var(--surface-subtle);
         color: var(--text);
       }
 
-      .icon-btn.danger:hover {
+      .icon-btn:disabled {
+        opacity: 0.28;
+        cursor: not-allowed;
+      }
+
+      .icon-btn.danger:hover:not(:disabled) {
         background: var(--danger-bg);
         color: var(--danger);
       }
 
       .edit-input {
         flex: 1;
-        min-width: 0;
+        min-width: 180px;
         height: 38px;
         padding: 0 10px;
         border: 1px solid var(--accent);
@@ -585,6 +610,13 @@
         align-items: center;
         gap: 6px;
         flex-shrink: 0;
+      }
+
+      .edit-notice {
+        width: 100%;
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: var(--warn);
       }
 
       .btn-compact {
@@ -607,11 +639,10 @@
       }
 
       .empty-desc {
-        margin: 0;
+        margin: 0 auto;
         font-size: 13.5px;
         color: var(--text-muted);
-        max-width: 380px;
-        margin-inline: auto;
+        max-width: 400px;
       }
 
       .skeleton-row {
@@ -651,16 +682,6 @@
         color: var(--text-muted);
       }
 
-      .footer a {
-        color: var(--text-muted);
-        text-decoration: underline;
-        text-underline-offset: 2px;
-      }
-
-      .footer a:hover {
-        color: var(--text);
-      }
-
       .sr-only {
         position: absolute;
         width: 1px;
@@ -679,7 +700,8 @@
         .check-box,
         .check-icon,
         .todo-actions,
-        .status-dot {
+        .status-dot,
+        .typing-line {
           animation: none !important;
           transition: none !important;
         }
@@ -702,9 +724,7 @@
             <span id="peerText">Connecting...</span>
           </span>
           <span class="sep" aria-hidden="true">·</span>
-          <span>
-            Room <span class="room-label" id="roomLabel"></span>
-          </span>
+          <span>Room <span class="room-label" id="roomLabel"></span></span>
           <button type="button" class="btn-text-inline" id="toggleRoomBtn" aria-expanded="false">
             Switch room
           </button>
@@ -733,13 +753,14 @@
           type="text"
           id="taskInput"
           class="composer-input"
-          placeholder="Add a task and press Enter..."
-          maxlength="240"
+          placeholder="Add a task (or paste multiple lines)..."
+          maxlength="2000"
           autocomplete="off"
           disabled
         />
         <button type="submit" class="btn btn-primary" id="addBtn" disabled>Add task</button>
       </form>
+      <div class="typing-line" id="typingLine" aria-live="polite"></div>
 
       <section aria-label="Task list">
         <div class="toolbar">
@@ -779,7 +800,7 @@
       </section>
 
       <footer class="footer">
-        <span>Synced directly between browsers over WebRTC · Stored locally on each device</span>
+        <span>Peer-to-peer with GenosDB · Stored locally on each device · Alt+↑/↓ to reorder</span>
         <span id="dbSummary" class="count"></span>
       </footer>
     </main>
@@ -788,36 +809,47 @@
       import { gdb } from "https://cdn.jsdelivr.net/npm/genosdb@latest/dist/index.min.js";
 
       const DEFAULT_ROOM = "genosdb-todo-demo";
-      const STORAGE_PREFIX = "todo-room-";
+      const STORAGE_PREFIX = "task-sync-";
+      const NODE_TYPE = "task";
+      const TYPING_TTL_MS = 3000;
+      const MAX_TASK_LENGTH = 240;
 
-      // Resolve room name from URL hash (#room=...) so links work over HTTP, HTTPS, and file://
-      function sanitizeRoom(raw) {
-        const cleaned = String(raw || "")
+      // Fractional order keys (official GenosDB ordered-lists pattern):
+      // Divide a gap into n slots once and place each key in the middle half of its slot.
+      // Single inserts append by opening a fresh gap of 1; multi-line pastes batch-allocate.
+      const keysBetween = (prev, next, n = 1) => {
+        const lo = prev ?? 0;
+        const step = ((next ?? lo + n) - lo) / n;
+        return Array.from({ length: n }, (_, i) => lo + step * (i + 0.25 + Math.random() * 0.5));
+      };
+      const keyBetween = (prev, next) => keysBetween(prev, next)[0];
+
+      // Room routing via URL hash (#room=...) so links work on HTTP, HTTPS, GitHub Pages, and file://
+      const sanitizeRoom = (raw) =>
+        String(raw || "")
           .trim()
           .toLowerCase()
           .replace(/[^a-z0-9-_]+/g, "-")
           .replace(/^-+|-+$/g, "")
-          .slice(0, 48);
-        return cleaned || DEFAULT_ROOM;
-      }
+          .slice(0, 48) || DEFAULT_ROOM;
 
-      function readRoomFromHash() {
+      const readRoomFromHash = () => {
         const hash = window.location.hash.replace(/^#/, "");
         if (!hash) return DEFAULT_ROOM;
         const params = new URLSearchParams(hash);
         return sanitizeRoom(params.get("room") || hash);
-      }
+      };
 
-      function getRoomUrl(room) {
+      const getRoomUrl = (room) => {
         const url = new URL(window.location.href);
         url.hash = `room=${encodeURIComponent(room)}`;
         return url.toString();
-      }
+      };
 
       const activeRoom = readRoomFromHash();
       const dbName = `${STORAGE_PREFIX}${activeRoom}`;
 
-      // DOM elements
+      // DOM references
       const roomLabel = document.getElementById("roomLabel");
       const toggleRoomBtn = document.getElementById("toggleRoomBtn");
       const roomForm = document.getElementById("roomForm");
@@ -830,6 +862,7 @@
       const addForm = document.getElementById("addForm");
       const taskInput = document.getElementById("taskInput");
       const addBtn = document.getElementById("addBtn");
+      const typingLine = document.getElementById("typingLine");
       const todoList = document.getElementById("todoList");
       const filterButtons = Array.from(document.querySelectorAll(".filter-btn"));
       const countAll = document.getElementById("countAll");
@@ -841,27 +874,34 @@
       roomLabel.textContent = activeRoom;
       roomInput.value = activeRoom;
 
-      // App state
+      // Client state
       const todos = new Map();
       const peers = new Set();
+      const typingPeers = new Map(); // peerId -> timeoutId (ephemeral only)
       let filter = "all";
       let editingId = null;
+      let editingDraft = "";
+      let editingRemoteNotice = "";
       let isLoading = true;
       let isReady = false;
       let db = null;
+      let unsubscribe = null;
+      let typingChannel = null;
+      let typingSentActive = false;
+      let localTypingStopTimer = null;
       let copyTimer = null;
 
-      function showError(message) {
+      const showError = (message) => {
         errorBanner.textContent = message;
         errorBanner.classList.add("visible");
-      }
+      };
 
-      function clearError() {
+      const clearError = () => {
         errorBanner.textContent = "";
         errorBanner.classList.remove("visible");
-      }
+      };
 
-      function updatePeerStatus() {
+      const updatePeerStatus = () => {
         if (!isReady) {
           statusDot.className = "status-dot";
           peerText.textContent = "Connecting...";
@@ -875,9 +915,59 @@
           statusDot.className = "status-dot";
           peerText.textContent = "No peers yet · ready to sync";
         }
-      }
+      };
 
-      function syncPeerSet() {
+      const updateTypingIndicator = () => {
+        const count = typingPeers.size;
+        if (count === 0) {
+          typingLine.textContent = "";
+          typingLine.classList.remove("visible");
+          return;
+        }
+        typingLine.textContent =
+          count === 1 ? "A peer is typing..." : `${count} peers are typing...`;
+        typingLine.classList.add("visible");
+      };
+
+      const clearTypingPeer = (peerId) => {
+        const timer = typingPeers.get(peerId);
+        if (timer) clearTimeout(timer);
+        if (typingPeers.delete(peerId)) updateTypingIndicator();
+      };
+
+      const markTypingPeer = (peerId, active) => {
+        if (!peerId) return;
+        if (!active) {
+          clearTypingPeer(peerId);
+          return;
+        }
+        const existing = typingPeers.get(peerId);
+        if (existing) clearTimeout(existing);
+        const timer = setTimeout(() => {
+          typingPeers.delete(peerId);
+          updateTypingIndicator();
+        }, TYPING_TTL_MS);
+        typingPeers.set(peerId, timer);
+        updateTypingIndicator();
+      };
+
+      const broadcastTyping = (active) => {
+        if (!typingChannel?.send || peers.size === 0) return;
+        if (active === typingSentActive) return;
+        typingSentActive = active;
+        try {
+          typingChannel.send({ active });
+        } catch {
+          // Ephemeral presence is best-effort
+        }
+      };
+
+      const scheduleTypingStop = () => {
+        clearTimeout(localTypingStopTimer);
+        localTypingStopTimer = setTimeout(() => broadcastTyping(false), 1600);
+      };
+
+      const syncPeerSet = () => {
         if (!db?.room?.getPeers) return;
         try {
           const current = db.room.getPeers();
@@ -891,23 +981,23 @@
           // Ignore transient peer lookup errors
         }
         updatePeerStatus();
-      }
+      };
 
-      // Deterministic sort matching GenosDB's tie order: createdAt asc, then id asc
-      function getSortedTodos() {
-        return Array.from(todos.values()).sort((a, b) => {
-          if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+      // Deterministic sort matching GenosDB's engine tie rule: order asc, then id asc
+      const getSortedTodos = () =>
+        Array.from(todos.values()).sort((a, b) => {
+          if (a.order !== b.order) return a.order - b.order;
           return a.id.localeCompare(b.id);
         });
-      }
 
-      function createSvgIcon(pathData, viewBox = "0 0 16 16", className = "") {
+      const createSvgIcon = (pathData, viewBox = "0 0 16 16", className = "") => {
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         svg.setAttribute("viewBox", viewBox);
         svg.setAttribute("fill", "none");
         svg.setAttribute("aria-hidden", "true");
-        if (className) svg.setAttribute("class", className);
-        if (!className) {
+        if (className) {
+          svg.setAttribute("class", className);
+        } else {
           svg.setAttribute("width", "15");
           svg.setAttribute("height", "15");
         }
@@ -919,9 +1009,9 @@
         path.setAttribute("stroke-linejoin", "round");
         svg.appendChild(path);
         return svg;
-      }
+      };
 
-      function renderEmptyState(totalCount) {
+      const renderEmptyState = (totalCount) => {
         const li = document.createElement("li");
         li.className = "empty-state";
 
@@ -934,7 +1024,7 @@
         if (totalCount === 0) {
           title.textContent = "No tasks in this room yet";
           desc.textContent =
-            "Add your first task above, then open this same room link in a second browser to watch updates sync live.";
+            "Add a task above, then open this same room link in a second browser to see changes sync live.";
         } else if (filter === "active") {
           title.textContent = "All caught up";
           desc.textContent = "Every task in this room is marked complete.";
@@ -945,9 +1035,23 @@
 
         li.append(title, desc);
         todoList.appendChild(li);
-      }
+      };
 
-      function renderTodoRow(item) {
+      const startEditing = (item) => {
+        editingId = item.id;
+        editingDraft = item.text;
+        editingRemoteNotice = "";
+        render();
+      };
+
+      const stopEditing = () => {
+        editingId = null;
+        editingDraft = "";
+        editingRemoteNotice = "";
+        render();
+      };
+
+      const renderTodoRow = (item, index, allLength, canReorder) => {
         const li = document.createElement("li");
         li.className = "todo-item";
         li.dataset.id = item.id;
@@ -959,9 +1063,13 @@
           const input = document.createElement("input");
           input.type = "text";
           input.className = "edit-input";
-          input.value = item.text;
-          input.maxLength = 240;
+          input.value = editingDraft;
+          input.maxLength = MAX_TASK_LENGTH;
           input.setAttribute("aria-label", "Edit task");
+
+          input.addEventListener("input", () => {
+            editingDraft = input.value;
+          });
 
           const editActions = document.createElement("div");
           editActions.className = "edit-actions";
@@ -977,38 +1085,39 @@
           cancelBtn.textContent = "Cancel";
 
           const commit = async () => {
-            const nextText = input.value.trim();
+            const nextText = editingDraft.trim();
             if (!nextText) {
               input.focus();
               return;
             }
-            editingId = null;
-            if (nextText === item.text) {
-              render();
-              return;
-            }
-            await updateTask(item.id, { text: nextText });
-          };
-
-          const cancel = () => {
-            editingId = null;
-            render();
+            const targetId = item.id;
+            const current = todos.get(targetId);
+            stopEditing();
+            if (!current || nextText === current.text) return;
+            await updateTask(targetId, { text: nextText });
           };
 
           saveBtn.addEventListener("click", commit);
-          cancelBtn.addEventListener("click", cancel);
+          cancelBtn.addEventListener("click", stopEditing);
           input.addEventListener("keydown", (event) => {
             if (event.key === "Enter") {
               event.preventDefault();
               commit();
             } else if (event.key === "Escape") {
               event.preventDefault();
-              cancel();
+              stopEditing();
             }
           });
 
           editActions.append(saveBtn, cancelBtn);
           li.append(input, editActions);
+
+          if (editingRemoteNotice) {
+            const notice = document.createElement("p");
+            notice.className = "edit-notice";
+            notice.textContent = editingRemoteNotice;
+            li.appendChild(notice);
+          }
 
           queueMicrotask(() => {
             input.focus();
@@ -1037,13 +1146,32 @@
         textEl.textContent = item.text;
         textEl.title = "Click to toggle · Double-click to edit";
         textEl.addEventListener("click", () => toggleTask(item.id));
-        textEl.addEventListener("dblclick", () => {
-          editingId = item.id;
-          render();
-        });
+        textEl.addEventListener("dblclick", () => startEditing(item));
 
         const actions = document.createElement("div");
         actions.className = "todo-actions";
+
+        if (canReorder && allLength > 1) {
+          const moveUpBtn = document.createElement("button");
+          moveUpBtn.type = "button";
+          moveUpBtn.className = "icon-btn";
+          moveUpBtn.setAttribute("aria-label", `Move "${item.text}" up`);
+          moveUpBtn.title = "Move up (Alt+↑)";
+          moveUpBtn.disabled = index === 0;
+          moveUpBtn.appendChild(createSvgIcon("M4.5 10L8 6.5L11.5 10", "0 0 16 16"));
+          moveUpBtn.addEventListener("click", () => moveTask(item.id, -1));
+
+          const moveDownBtn = document.createElement("button");
+          moveDownBtn.type = "button";
+          moveDownBtn.className = "icon-btn";
+          moveDownBtn.setAttribute("aria-label", `Move "${item.text}" down`);
+          moveDownBtn.title = "Move down (Alt+↓)";
+          moveDownBtn.disabled = index === allLength - 1;
+          moveDownBtn.appendChild(createSvgIcon("M4.5 6L8 9.5L11.5 6", "0 0 16 16"));
+          moveDownBtn.addEventListener("click", () => moveTask(item.id, 1));
+
+          actions.append(moveUpBtn, moveDownBtn);
+        }
 
         const editBtn = document.createElement("button");
         editBtn.type = "button";
@@ -1053,10 +1181,7 @@
         editBtn.appendChild(
           createSvgIcon("M11.3 2.5l2.2 2.2L5.5 12.7l-3 .8.8-3 8-8z", "0 0 16 16")
         );
-        editBtn.addEventListener("click", () => {
-          editingId = item.id;
-          render();
-        });
+        editBtn.addEventListener("click", () => startEditing(item));
 
         const deleteBtn = document.createElement("button");
         deleteBtn.type = "button";
@@ -1070,10 +1195,24 @@
 
         actions.append(editBtn, deleteBtn);
         li.append(checkBtn, textEl, actions);
-        return li;
-      }
 
-      function render() {
+        if (canReorder) {
+          li.addEventListener("keydown", (event) => {
+            if (!event.altKey) return;
+            if (event.key === "ArrowUp") {
+              event.preventDefault();
+              moveTask(item.id, -1);
+            } else if (event.key === "ArrowDown") {
+              event.preventDefault();
+              moveTask(item.id, 1);
+            }
+          });
+        }
+
+        return li;
+      };
+
+      const render = () => {
         if (isLoading) return;
 
         const all = getSortedTodos();
@@ -1084,8 +1223,7 @@
         countActive.textContent = String(activeCount);
         countCompleted.textContent = String(completedCount);
         clearCompletedBtn.disabled = completedCount === 0;
-        dbSummary.textContent =
-          activeCount === 1 ? "1 remaining" : `${activeCount} remaining`;
+        dbSummary.textContent = activeCount === 1 ? "1 remaining" : `${activeCount} remaining`;
 
         for (const btn of filterButtons) {
           btn.setAttribute("aria-pressed", String(btn.dataset.filter === filter));
@@ -1103,31 +1241,44 @@
           return;
         }
 
-        for (const item of visible) {
-          todoList.appendChild(renderTodoRow(item));
-        }
-      }
+        const canReorder = filter === "all";
+        visible.forEach((item, index) => {
+          todoList.appendChild(renderTodoRow(item, index, visible.length, canReorder));
+        });
+      };
 
-      // GenosDB write operations (put replaces the node, so always send full fields)
-      async function addTask(text) {
+      // Persistent state operations (put replaces the node, so always pass all task fields)
+      const addTasks = async (rawLines) => {
         if (!db || !isReady) return;
-        const trimmed = text.trim();
-        if (!trimmed) return;
+        const lines = rawLines
+          .map((line) => line.trim().slice(0, MAX_TASK_LENGTH))
+          .filter(Boolean);
+        if (lines.length === 0) return;
+
         clearError();
         try {
+          const all = getSortedTodos();
+          const lastOrder = all.length > 0 ? all[all.length - 1].order : undefined;
+          const orders = keysBetween(lastOrder, undefined, lines.length);
           const now = Date.now();
-          await db.put({
-            text: trimmed,
-            completed: false,
-            createdAt: now,
-            updatedAt: now,
-          });
+          await Promise.all(
+            lines.map((text, idx) =>
+              db.put({
+                type: NODE_TYPE,
+                text,
+                completed: false,
+                order: orders[idx],
+                createdAt: now,
+                updatedAt: now,
+              })
+            )
+          );
         } catch (err) {
           showError(`Could not save task: ${err?.message || err}`);
         }
-      }
+      };
 
-      async function updateTask(id, patch) {
+      const updateTask = async (id, patch) => {
         if (!db || !isReady) return;
         const existing = todos.get(id);
         if (!existing) return;
@@ -1135,8 +1286,10 @@
         try {
           await db.put(
             {
+              type: NODE_TYPE,
               text: patch.text ?? existing.text,
               completed: patch.completed ?? existing.completed,
+              order: patch.order ?? existing.order,
               createdAt: existing.createdAt,
               updatedAt: Date.now(),
             },
@@ -1145,26 +1298,48 @@
         } catch (err) {
           showError(`Could not update task: ${err?.message || err}`);
         }
-      }
+      };
 
-      async function toggleTask(id) {
+      const toggleTask = async (id) => {
         const existing = todos.get(id);
         if (!existing) return;
         await updateTask(id, { completed: !existing.completed });
-      }
+      };
 
-      async function deleteTask(id) {
+      // Move rewrites only the fractional `order` on the same node id (single put, no duplicates)
+      const moveTask = async (id, delta) => {
+        const all = getSortedTodos();
+        const index = all.findIndex((item) => item.id === id);
+        if (index === -1) return;
+        const targetIndex = index + delta;
+        if (targetIndex < 0 || targetIndex >= all.length) return;
+
+        let newOrder;
+        if (delta < 0) {
+          const prev = all[targetIndex - 1]?.order;
+          const next = all[targetIndex].order;
+          newOrder = keyBetween(prev, next);
+        } else {
+          const prev = all[targetIndex].order;
+          const next = all[targetIndex + 1]?.order;
+          newOrder = keyBetween(prev, next);
+        }
+
+        await updateTask(id, { order: newOrder });
+      };
+
+      const deleteTask = async (id) => {
         if (!db || !isReady) return;
         clearError();
-        if (editingId === id) editingId = null;
+        if (editingId === id) stopEditing();
         try {
           await db.remove(id);
         } catch (err) {
           showError(`Could not delete task: ${err?.message || err}`);
         }
-      }
+      };
 
-      async function clearCompleted() {
+      const clearCompleted = async () => {
         if (!db || !isReady) return;
         const ids = Array.from(todos.values())
           .filter((item) => item.completed)
@@ -1176,10 +1351,9 @@
         } catch (err) {
           showError(`Could not clear completed tasks: ${err?.message || err}`);
         }
-      }
+      };
 
-      // Copy room URL with fallback for restricted iframe or non-HTTPS contexts
-      async function copyRoomLink() {
+      const copyRoomLink = async () => {
         const link = getRoomUrl(activeRoom);
         let copied = false;
         try {
@@ -1206,16 +1380,39 @@
         copyTimer = setTimeout(() => {
           copyLinkBtn.textContent = "Copy room link";
         }, 2000);
-      }
+      };
 
-      // Wire UI events
+      // Wire UI handlers
       addForm.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const text = taskInput.value;
-        if (!text.trim()) return;
+        const raw = taskInput.value;
+        if (!raw.trim()) return;
         taskInput.value = "";
-        await addTask(text);
+        clearTimeout(localTypingStopTimer);
+        broadcastTyping(false);
+        await addTasks(raw.split(/\r?\n/));
         taskInput.focus();
+      });
+
+      // Multi-line paste allocates fractional order keys in one batch
+      taskInput.addEventListener("paste", async (event) => {
+        const pasted = event.clipboardData?.getData("text");
+        if (!pasted || !/\r?\n/.test(pasted.trim())) return;
+        event.preventDefault();
+        clearTimeout(localTypingStopTimer);
+        broadcastTyping(false);
+        await addTasks(pasted.split(/\r?\n/));
+        taskInput.focus();
+      });
+
+      taskInput.addEventListener("input", () => {
+        if (!taskInput.value.trim()) {
+          clearTimeout(localTypingStopTimer);
+          broadcastTyping(false);
+          return;
+        }
+        broadcastTyping(true);
+        scheduleTypingStop();
       });
 
       for (const btn of filterButtons) {
@@ -1255,76 +1452,120 @@
       });
 
       window.addEventListener("hashchange", () => {
-        const nextRoom = readRoomFromHash();
-        if (nextRoom !== activeRoom) {
-          window.location.reload();
-        }
+        if (readRoomFromHash() !== activeRoom) window.location.reload();
       });
 
-      // Initialize GenosDB with WebRTC P2P sync enabled
-      async function init() {
-        try {
-          db = await gdb(dbName, { rtc: true });
+      // Clean up active subscriptions and WebRTC room on page exit (Best Practice #3)
+      window.addEventListener("pagehide", () => {
+        clearTimeout(localTypingStopTimer);
+        broadcastTyping(false);
+        for (const timer of typingPeers.values()) clearTimeout(timer);
+        typingPeers.clear();
+        unsubscribe?.();
+        db?.room?.leave?.();
+      });
 
-          if (db.room?.on) {
-            db.room.on("peer:join", (peerId) => {
-              peers.add(peerId);
-              updatePeerStatus();
-            });
-            db.room.on("peer:leave", (peerId) => {
-              peers.delete(peerId);
-              updatePeerStatus();
-            });
-          }
+      // Top-level await initialization (Best Practice #1)
+      try {
+        db = await gdb(dbName, { rtc: true });
 
-          await db.map(
-            { field: "createdAt", order: "asc" },
-            ({ id, value, action }) => {
-              if (action === "removed") {
-                todos.delete(id);
-                if (editingId === id) editingId = null;
-              } else if (value && typeof value === "object" && typeof value.text === "string") {
-                todos.set(id, {
-                  id,
-                  text: value.text,
-                  completed: Boolean(value.completed),
-                  createdAt: Number(value.createdAt) || 0,
-                  updatedAt: Number(value.updatedAt) || Number(value.createdAt) || 0,
-                });
-              }
-              if (!isLoading) render();
-            }
-          );
-
-          isLoading = false;
-          isReady = true;
-          taskInput.disabled = false;
-          addBtn.disabled = false;
-          syncPeerSet();
-          render();
-          taskInput.focus();
-        } catch (err) {
-          isLoading = false;
-          isReady = false;
-          statusDot.className = "status-dot error";
-          peerText.textContent = "Offline — could not initialize database";
-          todoList.replaceChildren();
-          const li = document.createElement("li");
-          li.className = "empty-state";
-          const title = document.createElement("p");
-          title.className = "empty-title";
-          title.textContent = "Could not start GenosDB";
-          const desc = document.createElement("p");
-          desc.className = "empty-desc";
-          desc.textContent =
-            "Check your internet connection (GenosDB loads from jsDelivr CDN) and reload the page.";
-          li.append(title, desc);
-          todoList.appendChild(li);
-          showError(`Initialization error: ${err?.message || err}`);
+        if (db.room?.on) {
+          db.room.on("peer:join", (peerId) => {
+            peers.add(peerId);
+            updatePeerStatus();
+          });
+          db.room.on("peer:leave", (peerId) => {
+            peers.delete(peerId);
+            clearTypingPeer(peerId);
+            updatePeerStatus();
+          });
         }
-      }
 
-      init();
+        // Ephemeral messaging channel (UTF-8 max 12 bytes) for live typing presence (Best Practice #4)
+        if (db.room?.channel) {
+          typingChannel = db.room.channel("typing");
+          typingChannel?.on?.("message", (payload, peerId) => {
+            if (payload && typeof payload === "object") {
+              markTypingPeer(peerId, Boolean(payload.active));
+            }
+          });
+        }
+
+        // Destructured reactive subscription filtered by type and sorted by fractional order
+        ({ unsubscribe } = await db.map(
+          { query: { type: NODE_TYPE }, field: "order", order: "asc" },
+          ({ id, value, action }) => {
+            if (action === "removed") {
+              todos.delete(id);
+              if (editingId === id) stopEditing();
+              if (!isLoading) render();
+              return;
+            }
+
+            if (!value || typeof value !== "object" || typeof value.text !== "string") return;
+
+            const prev = todos.get(id);
+            const createdAt = Number(value.createdAt) || 0;
+            const next = {
+              id,
+              text: value.text,
+              completed: Boolean(value.completed),
+              order: Number.isFinite(value.order) ? value.order : createdAt,
+              createdAt,
+              updatedAt: Number(value.updatedAt) || createdAt,
+            };
+            todos.set(id, next);
+
+            // Preserve unsaved keystrokes if a peer updates the task currently being edited
+            if (action === "updated" && editingId === id) {
+              if (prev && prev.text !== next.text && next.text !== editingDraft.trim()) {
+                editingRemoteNotice = `Updated remotely to "${next.text}". Save keeps your text; Cancel adopts theirs.`;
+                const existingNotice = todoList.querySelector(".edit-notice");
+                if (existingNotice) {
+                  existingNotice.textContent = editingRemoteNotice;
+                } else {
+                  const row = todoList.querySelector(`[data-id="${CSS.escape(id)}"]`);
+                  if (row) {
+                    const notice = document.createElement("p");
+                    notice.className = "edit-notice";
+                    notice.textContent = editingRemoteNotice;
+                    row.appendChild(notice);
+                  }
+                }
+              }
+              return;
+            }
+
+            if (!isLoading) render();
+          }
+        ));
+
+        isLoading = false;
+        isReady = true;
+        taskInput.disabled = false;
+        addBtn.disabled = false;
+        syncPeerSet();
+        render();
+        taskInput.focus();
+      } catch (err) {
+        isLoading = false;
+        isReady = false;
+        statusDot.className = "status-dot error";
+        peerText.textContent = "Offline — could not initialize database";
+        todoList.replaceChildren();
+        const li = document.createElement("li");
+        li.className = "empty-state";
+        const title = document.createElement("p");
+        title.className = "empty-title";
+        title.textContent = "Could not start GenosDB";
+        const desc = document.createElement("p");
+        desc.className = "empty-desc";
+        desc.textContent =
+          "Check your internet connection (GenosDB loads from jsDelivr CDN) and reload the page.";
+        li.append(title, desc);
+        todoList.appendChild(li);
+        showError(`Initialization error: ${err?.message || err}`);
+      }
     </script>
   </body>
 </html>
