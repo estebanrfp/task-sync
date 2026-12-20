@@ -1,0 +1,1330 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GenosDB Real-Time Todo</title>
+    <meta
+      name="description"
+      content="A simple peer-to-peer real-time todo list built as a single HTML file using GenosDB."
+    />
+    <meta property="og:title" content="GenosDB Real-Time Todo" />
+    <meta
+      property="og:description"
+      content="A simple peer-to-peer real-time todo list built as a single HTML file using GenosDB."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #f6f7f9;
+        --surface: #ffffff;
+        --surface-subtle: #f1f3f6;
+        --border: #e2e6ec;
+        --border-strong: #cbd2dc;
+        --text: #0f172a;
+        --text-muted: #525c6a;
+        --text-subtle: #667080;
+        --accent: #1d4ed8;
+        --accent-hover: #1e40af;
+        --primary: #0f172a;
+        --primary-hover: #1e293b;
+        --ok: #15803d;
+        --danger: #b91c1c;
+        --danger-bg: #fef2f2;
+        --danger-border: #fecaca;
+        --radius: 12px;
+        --radius-sm: 8px;
+        --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-sans);
+        font-size: 15px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .page {
+        width: 100%;
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 48px 20px 32px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+      }
+
+      @media (max-width: 600px) {
+        .page {
+          padding: 28px 16px 24px;
+        }
+      }
+
+      /* Header */
+      .header {
+        margin-bottom: 24px;
+      }
+
+      .header-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.75rem, 3.2vw, 2.15rem);
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        line-height: 1.15;
+        color: var(--text);
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .meta-line {
+        margin-top: 10px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      .sep {
+        color: var(--border-strong);
+        user-select: none;
+      }
+
+      .peer-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--text-subtle);
+        flex-shrink: 0;
+        transition: background-color 180ms ease;
+      }
+
+      .status-dot.connected {
+        background: var(--ok);
+      }
+
+      .status-dot.error {
+        background: var(--danger);
+      }
+
+      .room-label {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        color: var(--text);
+      }
+
+      .btn-text-inline {
+        appearance: none;
+        border: none;
+        background: transparent;
+        padding: 2px 4px;
+        margin: 0;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--accent);
+        cursor: pointer;
+        border-radius: 4px;
+        white-space: nowrap;
+        transition: color 150ms ease, background-color 150ms ease;
+      }
+
+      .btn-text-inline:hover {
+        color: var(--accent-hover);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      /* Buttons */
+      .btn {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1;
+        padding: 10px 14px;
+        min-height: 38px;
+        border-radius: var(--radius-sm);
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease,
+          transform 120ms ease;
+      }
+
+      .btn:hover:not(:disabled) {
+        background: var(--surface-subtle);
+        border-color: var(--border-strong);
+      }
+
+      .btn:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+
+      .btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #ffffff;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--primary-hover);
+        border-color: var(--primary-hover);
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      /* Room switcher panel */
+      .room-panel {
+        display: none;
+        margin-top: 14px;
+        padding: 14px 16px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .room-panel.open {
+        display: flex;
+      }
+
+      .room-panel label {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      .room-input {
+        flex: 1;
+        min-width: 160px;
+        height: 38px;
+        padding: 0 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        font-family: var(--font-mono);
+        font-size: 13px;
+        color: var(--text);
+        background: var(--bg);
+      }
+
+      .room-input:focus {
+        border-color: var(--accent);
+        background: var(--surface);
+      }
+
+      /* Error banner */
+      .error-banner {
+        display: none;
+        margin-bottom: 16px;
+        padding: 12px 14px;
+        border-radius: var(--radius-sm);
+        background: var(--danger-bg);
+        border: 1px solid var(--danger-border);
+        color: var(--danger);
+        font-size: 13.5px;
+      }
+
+      .error-banner.visible {
+        display: block;
+      }
+
+      /* Composer */
+      .composer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        margin-bottom: 18px;
+        transition: border-color 150ms ease;
+      }
+
+      .composer:focus-within {
+        border-color: var(--accent);
+      }
+
+      .composer-input {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        background: transparent;
+        padding: 8px 10px;
+        font-family: inherit;
+        font-size: 15px;
+        color: var(--text);
+        outline: none;
+      }
+
+      .composer-input:focus-visible {
+        outline: none;
+      }
+
+      .composer-input::placeholder {
+        color: var(--text-subtle);
+      }
+
+      /* Toolbar */
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+      }
+
+      .filters {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 3px;
+        background: var(--surface-subtle);
+        border-radius: var(--radius-sm);
+      }
+
+      .filter-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        padding: 6px 12px;
+        min-height: 32px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: background-color 150ms ease, color 150ms ease;
+      }
+
+      .filter-btn:hover {
+        color: var(--text);
+      }
+
+      .filter-btn[aria-pressed="true"] {
+        background: var(--surface);
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .count {
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        color: var(--text-subtle);
+      }
+
+      .clear-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        padding: 6px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: color 150ms ease, background-color 150ms ease;
+      }
+
+      .clear-btn:hover:not(:disabled) {
+        color: var(--danger);
+        background: var(--danger-bg);
+      }
+
+      .clear-btn:disabled {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* List container (single elevation, hairline dividers) */
+      .list-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+      }
+
+      .todo-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      .todo-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px 8px 8px;
+        border-bottom: 1px solid var(--border);
+        transition: background-color 140ms ease;
+        animation: item-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .todo-item:last-child {
+        border-bottom: none;
+      }
+
+      .todo-item:hover {
+        background: #fafbfc;
+      }
+
+      @keyframes item-enter {
+        from {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .check-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        border-radius: var(--radius-sm);
+        flex-shrink: 0;
+      }
+
+      .check-box {
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        border: 1.5px solid var(--border-strong);
+        background: var(--surface);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: #ffffff;
+        transition: background-color 150ms ease, border-color 150ms ease;
+      }
+
+      .check-btn:hover .check-box {
+        border-color: var(--accent);
+      }
+
+      .todo-item.completed .check-box {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+
+      .check-icon {
+        width: 12px;
+        height: 12px;
+        opacity: 0;
+        transform: scale(0.8);
+        transition: opacity 140ms ease, transform 140ms ease;
+      }
+
+      .todo-item.completed .check-icon {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      .todo-text {
+        flex: 1;
+        min-width: 0;
+        padding: 8px 2px;
+        font-size: 15px;
+        color: var(--text);
+        word-break: break-word;
+        cursor: pointer;
+        user-select: none;
+        transition: color 150ms ease;
+      }
+
+      .todo-item.completed .todo-text {
+        color: var(--text-subtle);
+        text-decoration: line-through;
+        text-decoration-color: var(--border-strong);
+      }
+
+      .todo-actions {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        flex-shrink: 0;
+        opacity: 0;
+        transition: opacity 140ms ease;
+      }
+
+      .todo-item:hover .todo-actions,
+      .todo-item:focus-within .todo-actions,
+      .todo-item.editing .todo-actions {
+        opacity: 1;
+      }
+
+      @media (hover: none) {
+        .todo-actions {
+          opacity: 1;
+        }
+      }
+
+      .icon-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border-radius: 6px;
+        color: var(--text-muted);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+
+      .icon-btn:hover {
+        background: var(--surface-subtle);
+        color: var(--text);
+      }
+
+      .icon-btn.danger:hover {
+        background: var(--danger-bg);
+        color: var(--danger);
+      }
+
+      .edit-input {
+        flex: 1;
+        min-width: 0;
+        height: 38px;
+        padding: 0 10px;
+        border: 1px solid var(--accent);
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 15px;
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      .edit-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .btn-compact {
+        padding: 7px 12px;
+        min-height: 34px;
+        font-size: 12.5px;
+      }
+
+      /* Empty & Loading states */
+      .empty-state {
+        padding: 44px 24px;
+        text-align: center;
+      }
+
+      .empty-title {
+        margin: 0 0 6px;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .empty-desc {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--text-muted);
+        max-width: 380px;
+        margin-inline: auto;
+      }
+
+      .skeleton-row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 18px 20px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .skeleton-row:last-child {
+        border-bottom: none;
+      }
+
+      .skeleton-box {
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        background: var(--surface-subtle);
+      }
+
+      .skeleton-line {
+        height: 14px;
+        border-radius: 4px;
+        background: var(--surface-subtle);
+      }
+
+      /* Footer */
+      .footer {
+        margin-top: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12.5px;
+        color: var(--text-muted);
+      }
+
+      .footer a {
+        color: var(--text-muted);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .footer a:hover {
+        color: var(--text);
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .todo-item,
+        .btn,
+        .check-box,
+        .check-icon,
+        .todo-actions,
+        .status-dot {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <div class="header-row">
+          <h1>Shared Todos</h1>
+          <div class="header-actions">
+            <button type="button" class="btn" id="copyLinkBtn">Copy room link</button>
+          </div>
+        </div>
+
+        <div class="meta-line">
+          <span class="peer-status" id="peerStatus" aria-live="polite">
+            <span class="status-dot" id="statusDot" aria-hidden="true"></span>
+            <span id="peerText">Connecting...</span>
+          </span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span>
+            Room <span class="room-label" id="roomLabel"></span>
+          </span>
+          <button type="button" class="btn-text-inline" id="toggleRoomBtn" aria-expanded="false">
+            Switch room
+          </button>
+        </div>
+
+        <form class="room-panel" id="roomForm">
+          <label for="roomInput">Room name</label>
+          <input
+            type="text"
+            id="roomInput"
+            class="room-input"
+            placeholder="e.g. team-sprint"
+            maxlength="48"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-primary btn-compact">Join</button>
+          <button type="button" class="btn btn-compact" id="cancelRoomBtn">Cancel</button>
+        </form>
+      </header>
+
+      <div class="error-banner" id="errorBanner" role="alert"></div>
+
+      <form class="composer" id="addForm">
+        <label for="taskInput" class="sr-only">New task</label>
+        <input
+          type="text"
+          id="taskInput"
+          class="composer-input"
+          placeholder="Add a task and press Enter..."
+          maxlength="240"
+          autocomplete="off"
+          disabled
+        />
+        <button type="submit" class="btn btn-primary" id="addBtn" disabled>Add task</button>
+      </form>
+
+      <section aria-label="Task list">
+        <div class="toolbar">
+          <div class="filters" role="group" aria-label="Filter tasks">
+            <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">
+              All <span class="count" id="countAll">0</span>
+            </button>
+            <button type="button" class="filter-btn" data-filter="active" aria-pressed="false">
+              Active <span class="count" id="countActive">0</span>
+            </button>
+            <button type="button" class="filter-btn" data-filter="completed" aria-pressed="false">
+              Completed <span class="count" id="countCompleted">0</span>
+            </button>
+          </div>
+
+          <button type="button" class="clear-btn" id="clearCompletedBtn" disabled>
+            Clear completed
+          </button>
+        </div>
+
+        <div class="list-card">
+          <ul class="todo-list" id="todoList" aria-live="polite">
+            <li class="skeleton-row" aria-hidden="true">
+              <div class="skeleton-box"></div>
+              <div class="skeleton-line" style="width: 58%"></div>
+            </li>
+            <li class="skeleton-row" aria-hidden="true">
+              <div class="skeleton-box"></div>
+              <div class="skeleton-line" style="width: 42%"></div>
+            </li>
+            <li class="skeleton-row" aria-hidden="true">
+              <div class="skeleton-box"></div>
+              <div class="skeleton-line" style="width: 66%"></div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>Synced directly between browsers over WebRTC · Stored locally on each device</span>
+        <span id="dbSummary" class="count"></span>
+      </footer>
+    </main>
+
+    <script type="module">
+      import { gdb } from "https://cdn.jsdelivr.net/npm/genosdb@latest/dist/index.min.js";
+
+      const DEFAULT_ROOM = "genosdb-todo-demo";
+      const STORAGE_PREFIX = "todo-room-";
+
+      // Resolve room name from URL hash (#room=...) so links work over HTTP, HTTPS, and file://
+      function sanitizeRoom(raw) {
+        const cleaned = String(raw || "")
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9-_]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 48);
+        return cleaned || DEFAULT_ROOM;
+      }
+
+      function readRoomFromHash() {
+        const hash = window.location.hash.replace(/^#/, "");
+        if (!hash) return DEFAULT_ROOM;
+        const params = new URLSearchParams(hash);
+        return sanitizeRoom(params.get("room") || hash);
+      }
+
+      function getRoomUrl(room) {
+        const url = new URL(window.location.href);
+        url.hash = `room=${encodeURIComponent(room)}`;
+        return url.toString();
+      }
+
+      const activeRoom = readRoomFromHash();
+      const dbName = `${STORAGE_PREFIX}${activeRoom}`;
+
+      // DOM elements
+      const roomLabel = document.getElementById("roomLabel");
+      const toggleRoomBtn = document.getElementById("toggleRoomBtn");
+      const roomForm = document.getElementById("roomForm");
+      const roomInput = document.getElementById("roomInput");
+      const cancelRoomBtn = document.getElementById("cancelRoomBtn");
+      const copyLinkBtn = document.getElementById("copyLinkBtn");
+      const statusDot = document.getElementById("statusDot");
+      const peerText = document.getElementById("peerText");
+      const errorBanner = document.getElementById("errorBanner");
+      const addForm = document.getElementById("addForm");
+      const taskInput = document.getElementById("taskInput");
+      const addBtn = document.getElementById("addBtn");
+      const todoList = document.getElementById("todoList");
+      const filterButtons = Array.from(document.querySelectorAll(".filter-btn"));
+      const countAll = document.getElementById("countAll");
+      const countActive = document.getElementById("countActive");
+      const countCompleted = document.getElementById("countCompleted");
+      const clearCompletedBtn = document.getElementById("clearCompletedBtn");
+      const dbSummary = document.getElementById("dbSummary");
+
+      roomLabel.textContent = activeRoom;
+      roomInput.value = activeRoom;
+
+      // App state
+      const todos = new Map();
+      const peers = new Set();
+      let filter = "all";
+      let editingId = null;
+      let isLoading = true;
+      let isReady = false;
+      let db = null;
+      let copyTimer = null;
+
+      function showError(message) {
+        errorBanner.textContent = message;
+        errorBanner.classList.add("visible");
+      }
+
+      function clearError() {
+        errorBanner.textContent = "";
+        errorBanner.classList.remove("visible");
+      }
+
+      function updatePeerStatus() {
+        if (!isReady) {
+          statusDot.className = "status-dot";
+          peerText.textContent = "Connecting...";
+          return;
+        }
+        const count = peers.size;
+        if (count > 0) {
+          statusDot.className = "status-dot connected";
+          peerText.textContent = count === 1 ? "1 peer connected" : `${count} peers connected`;
+        } else {
+          statusDot.className = "status-dot";
+          peerText.textContent = "No peers yet · ready to sync";
+        }
+      }
+
+      function syncPeerSet() {
+        if (!db?.room?.getPeers) return;
+        try {
+          const current = db.room.getPeers();
+          if (current && typeof current === "object") {
+            peers.clear();
+            for (const peerId of Object.keys(current)) {
+              peers.add(peerId);
+            }
+          }
+        } catch {
+          // Ignore transient peer lookup errors
+        }
+        updatePeerStatus();
+      }
+
+      // Deterministic sort matching GenosDB's tie order: createdAt asc, then id asc
+      function getSortedTodos() {
+        return Array.from(todos.values()).sort((a, b) => {
+          if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+          return a.id.localeCompare(b.id);
+        });
+      }
+
+      function createSvgIcon(pathData, viewBox = "0 0 16 16", className = "") {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", viewBox);
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("aria-hidden", "true");
+        if (className) svg.setAttribute("class", className);
+        if (!className) {
+          svg.setAttribute("width", "15");
+          svg.setAttribute("height", "15");
+        }
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", pathData);
+        path.setAttribute("stroke", "currentColor");
+        path.setAttribute("stroke-width", "1.7");
+        path.setAttribute("stroke-linecap", "round");
+        path.setAttribute("stroke-linejoin", "round");
+        svg.appendChild(path);
+        return svg;
+      }
+
+      function renderEmptyState(totalCount) {
+        const li = document.createElement("li");
+        li.className = "empty-state";
+
+        const title = document.createElement("p");
+        title.className = "empty-title";
+
+        const desc = document.createElement("p");
+        desc.className = "empty-desc";
+
+        if (totalCount === 0) {
+          title.textContent = "No tasks in this room yet";
+          desc.textContent =
+            "Add your first task above, then open this same room link in a second browser to watch updates sync live.";
+        } else if (filter === "active") {
+          title.textContent = "All caught up";
+          desc.textContent = "Every task in this room is marked complete.";
+        } else {
+          title.textContent = "No completed tasks";
+          desc.textContent = "Check off a task to move it here.";
+        }
+
+        li.append(title, desc);
+        todoList.appendChild(li);
+      }
+
+      function renderTodoRow(item) {
+        const li = document.createElement("li");
+        li.className = "todo-item";
+        li.dataset.id = item.id;
+        if (item.completed) li.classList.add("completed");
+
+        if (editingId === item.id) {
+          li.classList.add("editing");
+
+          const input = document.createElement("input");
+          input.type = "text";
+          input.className = "edit-input";
+          input.value = item.text;
+          input.maxLength = 240;
+          input.setAttribute("aria-label", "Edit task");
+
+          const editActions = document.createElement("div");
+          editActions.className = "edit-actions";
+
+          const saveBtn = document.createElement("button");
+          saveBtn.type = "button";
+          saveBtn.className = "btn btn-primary btn-compact";
+          saveBtn.textContent = "Save";
+
+          const cancelBtn = document.createElement("button");
+          cancelBtn.type = "button";
+          cancelBtn.className = "btn btn-compact";
+          cancelBtn.textContent = "Cancel";
+
+          const commit = async () => {
+            const nextText = input.value.trim();
+            if (!nextText) {
+              input.focus();
+              return;
+            }
+            editingId = null;
+            if (nextText === item.text) {
+              render();
+              return;
+            }
+            await updateTask(item.id, { text: nextText });
+          };
+
+          const cancel = () => {
+            editingId = null;
+            render();
+          };
+
+          saveBtn.addEventListener("click", commit);
+          cancelBtn.addEventListener("click", cancel);
+          input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commit();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              cancel();
+            }
+          });
+
+          editActions.append(saveBtn, cancelBtn);
+          li.append(input, editActions);
+
+          queueMicrotask(() => {
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
+          });
+
+          return li;
+        }
+
+        const checkBtn = document.createElement("button");
+        checkBtn.type = "button";
+        checkBtn.className = "check-btn";
+        checkBtn.setAttribute(
+          "aria-label",
+          item.completed ? `Mark "${item.text}" as active` : `Mark "${item.text}" as completed`
+        );
+        checkBtn.addEventListener("click", () => toggleTask(item.id));
+
+        const checkBox = document.createElement("span");
+        checkBox.className = "check-box";
+        checkBox.appendChild(createSvgIcon("M3 8.5L6.5 12L13 4.5", "0 0 16 16", "check-icon"));
+        checkBtn.appendChild(checkBox);
+
+        const textEl = document.createElement("span");
+        textEl.className = "todo-text";
+        textEl.textContent = item.text;
+        textEl.title = "Click to toggle · Double-click to edit";
+        textEl.addEventListener("click", () => toggleTask(item.id));
+        textEl.addEventListener("dblclick", () => {
+          editingId = item.id;
+          render();
+        });
+
+        const actions = document.createElement("div");
+        actions.className = "todo-actions";
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "icon-btn";
+        editBtn.setAttribute("aria-label", `Edit "${item.text}"`);
+        editBtn.title = "Edit";
+        editBtn.appendChild(
+          createSvgIcon("M11.3 2.5l2.2 2.2L5.5 12.7l-3 .8.8-3 8-8z", "0 0 16 16")
+        );
+        editBtn.addEventListener("click", () => {
+          editingId = item.id;
+          render();
+        });
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "icon-btn danger";
+        deleteBtn.setAttribute("aria-label", `Delete "${item.text}"`);
+        deleteBtn.title = "Delete";
+        deleteBtn.appendChild(
+          createSvgIcon("M3.5 4.5h9M6.2 4.5V3h3.6v1.5M5 4.5l.6 8.5h4.8l.6-8.5", "0 0 16 16")
+        );
+        deleteBtn.addEventListener("click", () => deleteTask(item.id));
+
+        actions.append(editBtn, deleteBtn);
+        li.append(checkBtn, textEl, actions);
+        return li;
+      }
+
+      function render() {
+        if (isLoading) return;
+
+        const all = getSortedTodos();
+        const activeCount = all.filter((t) => !t.completed).length;
+        const completedCount = all.length - activeCount;
+
+        countAll.textContent = String(all.length);
+        countActive.textContent = String(activeCount);
+        countCompleted.textContent = String(completedCount);
+        clearCompletedBtn.disabled = completedCount === 0;
+        dbSummary.textContent =
+          activeCount === 1 ? "1 remaining" : `${activeCount} remaining`;
+
+        for (const btn of filterButtons) {
+          btn.setAttribute("aria-pressed", String(btn.dataset.filter === filter));
+        }
+
+        const visible = all.filter((item) => {
+          if (filter === "active") return !item.completed;
+          if (filter === "completed") return item.completed;
+          return true;
+        });
+
+        todoList.replaceChildren();
+        if (visible.length === 0) {
+          renderEmptyState(all.length);
+          return;
+        }
+
+        for (const item of visible) {
+          todoList.appendChild(renderTodoRow(item));
+        }
+      }
+
+      // GenosDB write operations (put replaces the node, so always send full fields)
+      async function addTask(text) {
+        if (!db || !isReady) return;
+        const trimmed = text.trim();
+        if (!trimmed) return;
+        clearError();
+        try {
+          const now = Date.now();
+          await db.put({
+            text: trimmed,
+            completed: false,
+            createdAt: now,
+            updatedAt: now,
+          });
+        } catch (err) {
+          showError(`Could not save task: ${err?.message || err}`);
+        }
+      }
+
+      async function updateTask(id, patch) {
+        if (!db || !isReady) return;
+        const existing = todos.get(id);
+        if (!existing) return;
+        clearError();
+        try {
+          await db.put(
+            {
+              text: patch.text ?? existing.text,
+              completed: patch.completed ?? existing.completed,
+              createdAt: existing.createdAt,
+              updatedAt: Date.now(),
+            },
+            id
+          );
+        } catch (err) {
+          showError(`Could not update task: ${err?.message || err}`);
+        }
+      }
+
+      async function toggleTask(id) {
+        const existing = todos.get(id);
+        if (!existing) return;
+        await updateTask(id, { completed: !existing.completed });
+      }
+
+      async function deleteTask(id) {
+        if (!db || !isReady) return;
+        clearError();
+        if (editingId === id) editingId = null;
+        try {
+          await db.remove(id);
+        } catch (err) {
+          showError(`Could not delete task: ${err?.message || err}`);
+        }
+      }
+
+      async function clearCompleted() {
+        if (!db || !isReady) return;
+        const ids = Array.from(todos.values())
+          .filter((item) => item.completed)
+          .map((item) => item.id);
+        if (ids.length === 0) return;
+        clearError();
+        try {
+          await Promise.all(ids.map((id) => db.remove(id)));
+        } catch (err) {
+          showError(`Could not clear completed tasks: ${err?.message || err}`);
+        }
+      }
+
+      // Copy room URL with fallback for restricted iframe or non-HTTPS contexts
+      async function copyRoomLink() {
+        const link = getRoomUrl(activeRoom);
+        let copied = false;
+        try {
+          await navigator.clipboard.writeText(link);
+          copied = true;
+        } catch {
+          const temp = document.createElement("textarea");
+          temp.value = link;
+          temp.setAttribute("readonly", "");
+          temp.style.position = "fixed";
+          temp.style.opacity = "0";
+          document.body.appendChild(temp);
+          temp.select();
+          try {
+            copied = document.execCommand("copy");
+          } catch {
+            copied = false;
+          }
+          temp.remove();
+        }
+
+        clearTimeout(copyTimer);
+        copyLinkBtn.textContent = copied ? "Link copied" : "Copy failed";
+        copyTimer = setTimeout(() => {
+          copyLinkBtn.textContent = "Copy room link";
+        }, 2000);
+      }
+
+      // Wire UI events
+      addForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const text = taskInput.value;
+        if (!text.trim()) return;
+        taskInput.value = "";
+        await addTask(text);
+        taskInput.focus();
+      });
+
+      for (const btn of filterButtons) {
+        btn.addEventListener("click", () => {
+          filter = btn.dataset.filter || "all";
+          render();
+        });
+      }
+
+      clearCompletedBtn.addEventListener("click", clearCompleted);
+      copyLinkBtn.addEventListener("click", copyRoomLink);
+
+      toggleRoomBtn.addEventListener("click", () => {
+        const isOpen = roomForm.classList.toggle("open");
+        toggleRoomBtn.setAttribute("aria-expanded", String(isOpen));
+        if (isOpen) {
+          roomInput.value = activeRoom;
+          roomInput.focus();
+          roomInput.select();
+        }
+      });
+
+      cancelRoomBtn.addEventListener("click", () => {
+        roomForm.classList.remove("open");
+        toggleRoomBtn.setAttribute("aria-expanded", "false");
+      });
+
+      roomForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const nextRoom = sanitizeRoom(roomInput.value);
+        if (nextRoom === activeRoom) {
+          roomForm.classList.remove("open");
+          toggleRoomBtn.setAttribute("aria-expanded", "false");
+          return;
+        }
+        window.location.hash = `room=${encodeURIComponent(nextRoom)}`;
+      });
+
+      window.addEventListener("hashchange", () => {
+        const nextRoom = readRoomFromHash();
+        if (nextRoom !== activeRoom) {
+          window.location.reload();
+        }
+      });
+
+      // Initialize GenosDB with WebRTC P2P sync enabled
+      async function init() {
+        try {
+          db = await gdb(dbName, { rtc: true });
+
+          if (db.room?.on) {
+            db.room.on("peer:join", (peerId) => {
+              peers.add(peerId);
+              updatePeerStatus();
+            });
+            db.room.on("peer:leave", (peerId) => {
+              peers.delete(peerId);
+              updatePeerStatus();
+            });
+          }
+
+          await db.map(
+            { field: "createdAt", order: "asc" },
+            ({ id, value, action }) => {
+              if (action === "removed") {
+                todos.delete(id);
+                if (editingId === id) editingId = null;
+              } else if (value && typeof value === "object" && typeof value.text === "string") {
+                todos.set(id, {
+                  id,
+                  text: value.text,
+                  completed: Boolean(value.completed),
+                  createdAt: Number(value.createdAt) || 0,
+                  updatedAt: Number(value.updatedAt) || Number(value.createdAt) || 0,
+                });
+              }
+              if (!isLoading) render();
+            }
+          );
+
+          isLoading = false;
+          isReady = true;
+          taskInput.disabled = false;
+          addBtn.disabled = false;
+          syncPeerSet();
+          render();
+          taskInput.focus();
+        } catch (err) {
+          isLoading = false;
+          isReady = false;
+          statusDot.className = "status-dot error";
+          peerText.textContent = "Offline — could not initialize database";
+          todoList.replaceChildren();
+          const li = document.createElement("li");
+          li.className = "empty-state";
+          const title = document.createElement("p");
+          title.className = "empty-title";
+          title.textContent = "Could not start GenosDB";
+          const desc = document.createElement("p");
+          desc.className = "empty-desc";
+          desc.textContent =
+            "Check your internet connection (GenosDB loads from jsDelivr CDN) and reload the page.";
+          li.append(title, desc);
+          todoList.appendChild(li);
+          showError(`Initialization error: ${err?.message || err}`);
+        }
+      }
+
+      init();
+    </script>
+  </body>
+</html>

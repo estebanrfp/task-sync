@@ -1,0 +1,6 @@
+{
+  "name": "GenosDB Real-Time Todo",
+  "description": "A simple peer-to-peer real-time todo list built as a single HTML file using GenosDB.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
